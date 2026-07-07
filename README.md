@@ -77,10 +77,15 @@ HTTP preview on 3005 (it swaps in the stub with mock data).
 - `mark-layers.production.trex` — `map-layers.extensions.michael-mccusker.com` (the one
   linked from my portfolio)
 
-**Before each deploy**, copy `mark-layers.production.trex`'s content into `public/mark-layers.trex`
-(same filename, different URL inside). Vercel serves whatever's in `public/`, and it's that copy —
-not the root one — that ends up downloadable at `https://map-layers.extensions.michael-mccusker.com/mark-layers.trex`.
-The root `mark-layers.trex` stays pointed at `localhost` for local dev.
+**Before each deploy**, sync two files into `public/` from their root counterparts:
+- `public/mark-layers.trex` ← `mark-layers.production.trex` (custom domain)
+- `public/mark-layers.hosted.trex` ← `mark-layers.hosted.trex` (Vercel domain)
+
+Vercel serves one `public/` folder at *both* domains, so each file must point at itself, not at
+the other domain. That's the only way the Vercel-domain download is a genuine fallback: an org
+blocking the custom domain still needs a manifest whose `source-location` points at `*.vercel.app`,
+not one that's merely reachable there but still tries to load the blocked domain. The root
+`mark-layers.trex` stays pointed at `localhost` for local dev, untouched by any of this.
 
 ## Files
 

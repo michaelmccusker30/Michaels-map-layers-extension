@@ -77,6 +77,11 @@ HTTP preview on 3005 (it swaps in the stub with mock data).
 - `mark-layers.production.trex` — `map-layers.extensions.michael-mccusker.com` (the one
   linked from my portfolio)
 
+**Before each deploy**, copy `mark-layers.production.trex`'s content into `public/mark-layers.trex`
+(same filename, different URL inside). Vercel serves whatever's in `public/`, and it's that copy —
+not the root one — that ends up downloadable at `https://map-layers.extensions.michael-mccusker.com/mark-layers.trex`.
+The root `mark-layers.trex` stays pointed at `localhost` for local dev.
+
 ## Files
 
 ```

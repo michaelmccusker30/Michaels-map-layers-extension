@@ -536,6 +536,14 @@ html, body {
   fill: #334155;
 }
 
+/* Dynamic per-layer axis color/size are set as SVG presentation attributes
+   (fill/font-size) at render time — this class intentionally sets neither,
+   since a CSS rule for those properties would win over the inline attributes
+   and silently override the user's chosen axis color/size. */
+.ml-axis-text {
+  user-select: none;
+}
+
 /* ─── Content: donut ───────────────────────────────────────── */
 
 .ml-donut {

@@ -22,7 +22,7 @@
 
 /* ─── 1. Constants & palettes ────────────────────────────── */
 
-var VERSION      = "1.6.1";
+var VERSION      = "1.7.0";
 var SETTINGS_KEY = "markLayersConfig";
 var EXT_NAME     = "Michael's Map Layers";
 
@@ -50,8 +50,8 @@ var LAYER_TYPES = [
   { id: "ban",   label: "BAN / KPI",  badge: "BAN", hint: "Big number with optional delta + sparkline" },
   { id: "shape", label: "Shape / Line", badge: "SHP", hint: "Circle, rectangle, line, arrow" },
   { id: "bar",   label: "Bar",        badge: "BAR", hint: "Single, progress, or bullet bar" },
-  { id: "spark", label: "Sparkline",  badge: "SPK", hint: "Mini line / area chart over a date field" },
-  { id: "column", label: "Column chart", badge: "COL", hint: "Mini column chart per point (dates or a dimension)" },
+  { id: "spark", label: "Line / Area Chart", badge: "SPK", hint: "Line or area chart over a date field, with optional axes" },
+  { id: "column", label: "Column chart", badge: "COL", hint: "Column chart per point (dates or a dimension), with optional axes" },
   { id: "donut", label: "Donut",      badge: "DON", hint: "Ring chart split by a dimension" },
 ];
 
@@ -203,9 +203,15 @@ function defaultLayerOptions(type) {
         barColor: "", trackColor: "#f1f5f9",
       };
     case "spark":
-      return { metricId: null, dateField: null, bucket: "auto", lineStyle: "both", showArea: true, showPoints: false, color: "", showLastValue: false, periods: 0 };
+      return {
+        metricId: null, dateField: null, bucket: "auto", lineStyle: "both", showArea: true, showPoints: false, color: "", showLastValue: false, periods: 0,
+        showXAxis: false, showYAxis: false, yZeroStart: false, axisColor: "#94a3b8", axisFontSize: 10,
+      };
     case "column":
-      return { metricId: null, axis: "date", dateField: null, bucket: "month", periods: 12, dimField: null, sort: "none", showValues: false, color: "" };
+      return {
+        metricId: null, axis: "date", dateField: null, bucket: "month", periods: 12, dimField: null, sort: "none", showValues: false, color: "",
+        showXAxis: true, showYAxis: false, axisColor: "#94a3b8", axisFontSize: 10,
+      };
     case "donut":
       return { metricId: null, sliceField: null, maxSlices: 6, groupOthers: true, showCenterTotal: true, legend: "none" };
     default:
@@ -1310,6 +1316,57 @@ function lastPeriods(entries, n) {
   return n > 0 && entries.length > n ? entries.slice(entries.length - n) : entries;
 }
 
+/**
+ * Shared axis chrome for the Line/Area chart and Column chart renderers.
+ * Kept as two small helpers rather than duplicated per-renderer, since both
+ * charts need the same gridline/label math against different plot shapes.
+ */
+
+/** Padding to reserve around the plot area, given which axes are visible. */
+function chartPadding(showYAxis, showXAxis) {
+  return {
+    PT: 4, PR: 4,
+    PL: showYAxis ? 30 : 3,
+    PB: showXAxis ? 14 : 4,
+  };
+}
+
+/**
+ * Y-axis gridlines + value labels, evenly spaced across the plot rect.
+ * rect: {left, right, top, bottom}. Values are formatted through the
+ * layer's own metric format (registry default or per-layer override).
+ */
+function yAxisFragment(minY, maxY, rect, metric, layer, cfg, axisColor, axisFontSize) {
+  var lines = [];
+  var steps = 3;
+  for (var g = 0; g <= steps; g++) {
+    var v = minY + (maxY - minY) * (g / steps);
+    var y = (rect.bottom - (rect.bottom - rect.top) * (g / steps)).toFixed(1);
+    lines.push('<line x1="' + rect.left.toFixed(1) + '" y1="' + y + '" x2="' + rect.right.toFixed(1) + '" y2="' + y +
+      '" stroke="' + esc(axisColor) + '" stroke-width="1" opacity="0.25"/>');
+    lines.push('<text x="' + (rect.left - 4).toFixed(1) + '" y="' + y + '" text-anchor="end" dominant-baseline="middle" ' +
+      'fill="' + esc(axisColor) + '" font-size="' + axisFontSize + '" class="ml-axis-text">' +
+      esc(layerFormatValue(v, metric, layer, { abbrev: true })) + "</text>");
+  }
+  return lines.join("");
+}
+
+/**
+ * X-axis category/date labels, thinned to roughly one per 42px so they
+ * don't overlap; the first and last label always show.
+ */
+function xAxisFragment(labels, toX, y, axisColor, axisFontSize, plotW) {
+  var n = labels.length;
+  var labelEvery = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(plotW / 42))));
+  var out = [];
+  for (var i = 0; i < n; i++) {
+    if (i % labelEvery !== 0 && i !== n - 1) continue;
+    out.push('<text x="' + toX(i).toFixed(1) + '" y="' + y + '" text-anchor="middle" ' +
+      'fill="' + esc(axisColor) + '" font-size="' + axisFontSize + '" class="ml-axis-text">' + esc(labels[i]) + "</text>");
+  }
+  return out.join("");
+}
+
 /** Arrowhead polygon points for a line ending at (x2,y2). */
 function arrowHeadPoints(x1, y1, x2, y2, len) {
   var ang = Math.atan2(y2 - y1, x2 - x1);
@@ -1504,25 +1561,55 @@ function renderSparkContent(el, layer, inst, cfg) {
   el.innerHTML = '<div class="ml-spark">' + '<div class="ml-spark-svg"></div>' + lastHtml + "</div>";
 
   var host = el.querySelector(".ml-spark-svg");
-  var w = host.clientWidth || 100, h = host.clientHeight || 30;
+  var W = host.clientWidth || 100, H = host.clientHeight || 30;
   var vals = entries.map(function (b) { return b.values[metric.id]; });
   var mode = o.lineStyle || (o.showArea === false ? "line" : "both");
-  host.innerHTML = sparklineSvg(vals, color, mode, w, h);
-  if (o.showPoints) {
-    // Re-draw with point circles on top of the base sparkline
-    var svg = host.querySelector("svg");
-    if (svg) {
-      var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
-      var range = max - min || 1, padX = 3, padY = 4, n = vals.length;
-      var dots = "";
-      vals.forEach(function (v, i) {
-        var x = padX + (i / (n - 1)) * (w - padX * 2);
-        var y = padY + (1 - (v - min) / range) * (h - padY * 2);
-        dots += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="2" fill="' + esc(color) + '"/>';
-      });
-      svg.insertAdjacentHTML("beforeend", dots);
-    }
+
+  var pad = chartPadding(o.showYAxis, o.showXAxis);
+  var plotW = W - pad.PL - pad.PR, plotH = H - pad.PT - pad.PB;
+  var rawMax = Math.max.apply(null, vals);
+  var rawMin = o.yZeroStart ? Math.min(0, Math.min.apply(null, vals)) : Math.min.apply(null, vals);
+  var zMax = o.yZeroStart ? Math.max(0, rawMax) : rawMax;
+  var range = (zMax - rawMin) || Math.abs(zMax) || 1;
+  // Padding above/below the data range only makes sense when gridlines are
+  // visible, so the line doesn't sit flush against them. With axes off (the
+  // default, matching every layer saved before this feature existed) the
+  // line still scales exactly to its own data range, unpadded.
+  var maxY = o.showYAxis ? zMax + range * 0.08 : zMax;
+  var minY = o.showYAxis ? (rawMin === 0 ? 0 : rawMin - range * 0.08) : rawMin;
+  var n = vals.length;
+  function toX(i) { return pad.PL + (i / (n - 1)) * plotW; }
+  function toY(v) { return pad.PT + plotH - ((v - minY) / (maxY - minY)) * plotH; }
+
+  var svg = ['<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '" style="display:block;overflow:visible;">'];
+
+  if (o.showYAxis) {
+    svg.push(yAxisFragment(minY, maxY, { left: pad.PL, right: W - pad.PR, top: pad.PT, bottom: H - pad.PB }, metric, layer, cfg, o.axisColor, o.axisFontSize));
   }
+
+  var pts = vals.map(function (v, i) { return toX(i).toFixed(1) + "," + toY(v).toFixed(1); });
+  if (mode !== "line") {
+    var baseY = toY(Math.max(0, minY)).toFixed(1);
+    svg.push('<path d="M' + pts[0].split(",")[0] + "," + baseY + " L" + pts.join(" L") +
+      " L" + pts[n - 1].split(",")[0] + "," + baseY + 'Z" fill="' + esc(color) + '" opacity="' + (mode === "area" ? "0.35" : "0.12") + '"/>');
+  }
+  if (mode !== "area") {
+    svg.push('<polyline points="' + pts.join(" ") + '" fill="none" stroke="' + esc(color) + '" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>');
+    var last = pts[n - 1].split(",");
+    svg.push('<circle cx="' + last[0] + '" cy="' + last[1] + '" r="2.5" fill="' + esc(color) + '"/>');
+  }
+  if (o.showPoints) {
+    vals.forEach(function (v, i) {
+      svg.push('<circle cx="' + toX(i).toFixed(1) + '" cy="' + toY(v).toFixed(1) + '" r="2" fill="' + esc(color) + '"/>');
+    });
+  }
+
+  if (o.showXAxis) {
+    svg.push(xAxisFragment(entries.map(function (b) { return b.label; }), toX, H - 3, o.axisColor, o.axisFontSize, plotW));
+  }
+
+  svg.push("</svg>");
+  host.innerHTML = svg.join("");
 }
 
 /* — Column chart — */
@@ -1565,34 +1652,41 @@ function renderColumnContent(el, layer, inst, cfg) {
   var maxY = rawMax + (o.showValues ? range * 0.18 : range * 0.06);
   var minY = rawMin < 0 ? rawMin - range * 0.06 : 0;
 
-  var PT = 2, PR = 2, PB = 13, PL = 2;
+  var pad = chartPadding(o.showYAxis, o.showXAxis);
+  var PT = pad.PT, PR = pad.PR, PB = pad.PB, PL = pad.PL;
   var plotW = W - PL - PR, plotH = H - PT - PB;
   var n = bks.length;
   var slot = plotW / n;
   var barW = Math.max(2, Math.min(slot * 0.68, 48));
   function toY(v) { return PT + plotH - ((v - minY) / (maxY - minY)) * plotH; }
+  function toX(i) { return PL + slot * i + slot / 2; }
   var zeroY = toY(0);
 
   var svg = ['<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '" style="display:block">'];
+
+  if (o.showYAxis) {
+    svg.push(yAxisFragment(minY, maxY, { left: PL, right: W - PR, top: PT, bottom: H - PB }, metric, layer, cfg, o.axisColor, o.axisFontSize));
+  }
   svg.push('<line x1="' + PL + '" y1="' + zeroY.toFixed(1) + '" x2="' + (W - PR) + '" y2="' + zeroY.toFixed(1) + '" stroke="#cbd5e1" stroke-width="1"/>');
 
-  var labelEvery = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(W / 42))));
   bks.forEach(function (b, i) {
     var v = b.values[metric.id];
-    var x = PL + slot * i + (slot - barW) / 2;
+    var x = toX(i) - barW / 2;
     var y = v >= 0 ? toY(v) : zeroY;
     var h2 = Math.abs(toY(v) - zeroY);
     var barColor = v < 0 ? pal.bad : color;
     svg.push('<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(h2, 0.5).toFixed(1) +
       '" rx="1.5" fill="' + barColor + '"><title>' + esc(b.label) + ": " + esc(layerFormatValue(v, metric, layer)) + "</title></rect>");
     if (o.showValues) {
-      svg.push('<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (v >= 0 ? y - 3 : y + h2 + 10).toFixed(1) +
+      svg.push('<text x="' + toX(i).toFixed(1) + '" y="' + (v >= 0 ? y - 3 : y + h2 + 10).toFixed(1) +
         '" text-anchor="middle" class="ml-axis-lbl ml-col-val">' + esc(layerFormatValue(v, metric, layer, { abbrev: true })) + "</text>");
     }
-    if (i % labelEvery === 0 || i === n - 1) {
-      svg.push('<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (H - 3) + '" text-anchor="middle" class="ml-axis-lbl">' + esc(b.label) + "</text>");
-    }
   });
+
+  if (o.showXAxis) {
+    svg.push(xAxisFragment(bks.map(function (b) { return b.label; }), toX, H - 3, o.axisColor, o.axisFontSize, plotW));
+  }
+
   svg.push("</svg>");
   el.innerHTML = svg.join("");
 }
@@ -3546,6 +3640,26 @@ function barEditorBody(sel, o) {
   return html;
 }
 
+/**
+ * Shared "Axes" sub-group for the Line/Area chart and Column chart editors.
+ * opts.zeroStart adds the "Start Y axis at zero" toggle (Line/Area only —
+ * bars are already effectively zero-anchored by the nature of the form).
+ */
+function axesEditorBody(o, opts) {
+  opts = opts || {};
+  var html = '<div class="cfg-subhead">Axes</div>' +
+    rowHtml("", checkHtml("options.showXAxis", "Show X axis", o.showXAxis, "full") +
+      checkHtml("options.showYAxis", "Show Y axis", o.showYAxis, "full"));
+  if (opts.zeroStart) {
+    html += rowHtml("", checkHtml("options.yZeroStart", "Start Y axis at zero", o.yZeroStart, "preview"));
+  }
+  if (o.showXAxis || o.showYAxis) {
+    html += rowHtml("Axis color", colorHtml("options.axisColor", o.axisColor, "#94a3b8")) +
+      rowHtml("Axis size", numHtml("options.axisFontSize", o.axisFontSize, { min: 7, max: 16, step: 1 }));
+  }
+  return html;
+}
+
 function sparkEditorBody(sel, o) {
   var bucketOpts = BUCKETS.map(function (b) { return { value: b.id, label: b.label }; });
   var html = contentMetricRow(sel, o) +
@@ -3562,6 +3676,7 @@ function sparkEditorBody(sel, o) {
   if (!D.fields.dates.length) {
     html += '<div class="cfg-note">Add a date field to the <b>Context</b> shelf to feed the sparkline.</div>';
   }
+  html += axesEditorBody(o, { zeroStart: true });
   return html;
 }
 
@@ -3586,6 +3701,7 @@ function columnEditorBody(sel, o) {
   html += rowHtml("Show", checkHtml("options.showValues", "Values above bars", o.showValues)) +
     rowHtml("Color", colorHtml("options.color", o.color, palette(D.cfg).accent)) +
     '<div class="cfg-note">Negative bars pick up the palette\'s bad color automatically.</div>';
+  html += axesEditorBody(o, { zeroStart: false });
   return html;
 }
 

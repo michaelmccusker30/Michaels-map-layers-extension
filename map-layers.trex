@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest manifest-version="0.1" xmlns="http://www.tableau.com/xml/extension_manifest">
-  <worksheet-extension id="com.mccusker.marklayers" extension-version="1.6.1">
+  <worksheet-extension id="com.mccusker.marklayers" extension-version="1.7.0">
     <default-locale>en_US</default-locale>
     <name resource-id="name"/>
     <description>Michael's Map Layers Extension — layered freeform canvas viz extension. Plot points with x,y coordinates and attach text, BANs, shapes, bars, and mini charts.</description>

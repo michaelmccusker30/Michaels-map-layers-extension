@@ -22,7 +22,7 @@
 
 /* ─── 1. Constants & palettes ────────────────────────────── */
 
-var VERSION      = "1.7.0";
+var VERSION      = "1.7.1";
 var SETTINGS_KEY = "markLayersConfig";
 var EXT_NAME     = "Michael's Map Layers";
 
@@ -205,12 +205,12 @@ function defaultLayerOptions(type) {
     case "spark":
       return {
         metricId: null, dateField: null, bucket: "auto", lineStyle: "both", showArea: true, showPoints: false, color: "", showLastValue: false, periods: 0,
-        showXAxis: false, showYAxis: false, yZeroStart: false, axisColor: "#94a3b8", axisFontSize: 10,
+        showXAxis: false, showYAxis: false, yZeroStart: false, showGridlines: true, axisColor: "#94a3b8", axisFontSize: 10,
       };
     case "column":
       return {
         metricId: null, axis: "date", dateField: null, bucket: "month", periods: 12, dimField: null, sort: "none", showValues: false, color: "",
-        showXAxis: true, showYAxis: false, axisColor: "#94a3b8", axisFontSize: 10,
+        showXAxis: true, showYAxis: false, showGridlines: true, axisColor: "#94a3b8", axisFontSize: 10,
       };
     case "donut":
       return { metricId: null, sliceField: null, maxSlices: 6, groupOthers: true, showCenterTotal: true, legend: "none" };
@@ -1336,14 +1336,16 @@ function chartPadding(showYAxis, showXAxis) {
  * rect: {left, right, top, bottom}. Values are formatted through the
  * layer's own metric format (registry default or per-layer override).
  */
-function yAxisFragment(minY, maxY, rect, metric, layer, cfg, axisColor, axisFontSize) {
+function yAxisFragment(minY, maxY, rect, metric, layer, cfg, axisColor, axisFontSize, showGridlines) {
   var lines = [];
   var steps = 3;
   for (var g = 0; g <= steps; g++) {
     var v = minY + (maxY - minY) * (g / steps);
     var y = (rect.bottom - (rect.bottom - rect.top) * (g / steps)).toFixed(1);
-    lines.push('<line x1="' + rect.left.toFixed(1) + '" y1="' + y + '" x2="' + rect.right.toFixed(1) + '" y2="' + y +
-      '" stroke="' + esc(axisColor) + '" stroke-width="1" opacity="0.25"/>');
+    if (showGridlines !== false) {
+      lines.push('<line x1="' + rect.left.toFixed(1) + '" y1="' + y + '" x2="' + rect.right.toFixed(1) + '" y2="' + y +
+        '" stroke="' + esc(axisColor) + '" stroke-width="1" opacity="0.25"/>');
+    }
     lines.push('<text x="' + (rect.left - 4).toFixed(1) + '" y="' + y + '" text-anchor="end" dominant-baseline="middle" ' +
       'fill="' + esc(axisColor) + '" font-size="' + axisFontSize + '" class="ml-axis-text">' +
       esc(layerFormatValue(v, metric, layer, { abbrev: true })) + "</text>");
@@ -1584,7 +1586,7 @@ function renderSparkContent(el, layer, inst, cfg) {
   var svg = ['<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '" style="display:block;overflow:visible;">'];
 
   if (o.showYAxis) {
-    svg.push(yAxisFragment(minY, maxY, { left: pad.PL, right: W - pad.PR, top: pad.PT, bottom: H - pad.PB }, metric, layer, cfg, o.axisColor, o.axisFontSize));
+    svg.push(yAxisFragment(minY, maxY, { left: pad.PL, right: W - pad.PR, top: pad.PT, bottom: H - pad.PB }, metric, layer, cfg, o.axisColor, o.axisFontSize, o.showGridlines));
   }
 
   var pts = vals.map(function (v, i) { return toX(i).toFixed(1) + "," + toY(v).toFixed(1); });
@@ -1665,7 +1667,7 @@ function renderColumnContent(el, layer, inst, cfg) {
   var svg = ['<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '" style="display:block">'];
 
   if (o.showYAxis) {
-    svg.push(yAxisFragment(minY, maxY, { left: PL, right: W - PR, top: PT, bottom: H - PB }, metric, layer, cfg, o.axisColor, o.axisFontSize));
+    svg.push(yAxisFragment(minY, maxY, { left: PL, right: W - PR, top: PT, bottom: H - PB }, metric, layer, cfg, o.axisColor, o.axisFontSize, o.showGridlines));
   }
   svg.push('<line x1="' + PL + '" y1="' + zeroY.toFixed(1) + '" x2="' + (W - PR) + '" y2="' + zeroY.toFixed(1) + '" stroke="#cbd5e1" stroke-width="1"/>');
 
@@ -3652,6 +3654,10 @@ function axesEditorBody(o, opts) {
       checkHtml("options.showYAxis", "Show Y axis", o.showYAxis, "full"));
   if (opts.zeroStart) {
     html += rowHtml("", checkHtml("options.yZeroStart", "Start Y axis at zero", o.yZeroStart, "preview"));
+  }
+  if (o.showYAxis) {
+    html += rowHtml("", checkHtml("options.showGridlines", "Show gridlines", o.showGridlines !== false, "preview")) +
+      '<div class="cfg-note">Turn off gridlines to keep just the value labels, no lines running across the chart.</div>';
   }
   if (o.showXAxis || o.showYAxis) {
     html += rowHtml("Axis color", colorHtml("options.axisColor", o.axisColor, "#94a3b8")) +

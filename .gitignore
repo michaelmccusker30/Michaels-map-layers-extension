@@ -4,3 +4,4 @@ node_modules/
 *.pem
 # Third-party reference workbooks (not mine to redistribute) — see README
 reference/
+.env*

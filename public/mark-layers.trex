@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest manifest-version="0.1" xmlns="http://www.tableau.com/xml/extension_manifest">
+  <worksheet-extension id="com.mccusker.marklayers" extension-version="1.6.1">
+    <default-locale>en_US</default-locale>
+    <name resource-id="name"/>
+    <description>Michael's Map Layers Extension — layered freeform canvas viz extension. Plot points with x,y coordinates and attach text, BANs, shapes, bars, and mini charts.</description>
+    <author name="Michael McCusker" email="michaelmccusker30@gmail.com" organization="McCusker" website="https://michael-mccusker.com"/>
+    <min-api-version>1.11</min-api-version>
+    <source-location>
+      <url>https://localhost:3004/index.html</url>
+    </source-location>
+    <icon/>
+    <encoding id="points">
+      <display-name resource-id="points-name">Points</display-name>
+      <fields max-count="5"/>
+    </encoding>
+    <encoding id="measures">
+      <display-name resource-id="meas-name">Measures</display-name>
+      <data-spec>
+        <data-type>numeric</data-type>
+      </data-spec>
+      <role-spec>
+        <role-type>continuous-measure</role-type>
+      </role-spec>
+      <fields max-count="10"/>
+    </encoding>
+    <encoding id="context">
+      <display-name resource-id="ctx-name">Context</display-name>
+      <fields max-count="5"/>
+    </encoding>
+  </worksheet-extension>
+  <resources>
+    <resource id="name"><text locale="en_US">Michael's Map Layers Extension</text></resource>
+    <resource id="points-name"><text locale="en_US">Points</text></resource>
+    <resource id="meas-name"><text locale="en_US">Measures</text></resource>
+    <resource id="ctx-name"><text locale="en_US">Context</text></resource>
+  </resources>
+</manifest>

@@ -61,7 +61,7 @@ The two servers use different ports so they can run at the same time. Note the p
 real Extensions API, which only initializes inside Tableau. For browser testing always use the
 HTTP preview on 3005 (it swaps in the stub with mock data).
 
-- Load `mark-layers.trex` in Tableau Desktop (worksheet → Marks card → Add Extension).
+- Load `map-layers.trex` in Tableau Desktop (worksheet → Marks card → Add Extension).
 - HTML/JS/CSS edits → right-click the viz → **Reload**. Any `.trex` change → remove and re-add.
 - The HTTP preview uses `public/src/dev/tableauStub.js` (Superstore-style mock data) so the
   full viz + config dialog run in a plain browser.
@@ -71,21 +71,21 @@ HTTP preview on 3005 (it swaps in the stub with mock data).
 `vercel.json` is already set for a static deployment (`framework: null`, `buildCommand: null`,
 `outputDirectory: "public"`, iframe headers). There are three manifests, one per environment:
 
-- `mark-layers.trex` — `localhost` (local dev)
-- `mark-layers.hosted.trex` — the `*.vercel.app` domain (works everywhere, including for
+- `map-layers.trex` — `localhost` (local dev)
+- `map-layers.hosted.trex` — the `*.vercel.app` domain (works everywhere, including for
   orgs that block a newer custom domain)
-- `mark-layers.production.trex` — `map-layers.extensions.michael-mccusker.com` (the one
+- `map-layers.production.trex` — `map-layers.extensions.michael-mccusker.com` (the one
   linked from my portfolio)
 
 **Before each deploy**, sync two files into `public/` from their root counterparts:
-- `public/mark-layers.trex` ← `mark-layers.production.trex` (custom domain)
-- `public/mark-layers.hosted.trex` ← `mark-layers.hosted.trex` (Vercel domain)
+- `public/map-layers.trex` ← `map-layers.production.trex` (custom domain)
+- `public/map-layers.hosted.trex` ← `map-layers.hosted.trex` (Vercel domain)
 
 Vercel serves one `public/` folder at *both* domains, so each file must point at itself, not at
 the other domain. That's the only way the Vercel-domain download is a genuine fallback: an org
 blocking the custom domain still needs a manifest whose `source-location` points at `*.vercel.app`,
 not one that's merely reachable there but still tries to load the blocked domain. The root
-`mark-layers.trex` stays pointed at `localhost` for local dev, untouched by any of this.
+`map-layers.trex` stays pointed at `localhost` for local dev, untouched by any of this.
 
 ## Files
 
@@ -94,8 +94,8 @@ public/index.html            single page: viz mode + config dialog (?dialog=1)
 public/src/main.js           everything — engine, renderers, dialog
 public/src/dev/tableauStub.js  Extensions API stub for browser dev
 public/styles/marklayers.css
-mark-layers.trex             localhost manifest (dev)
-mark-layers.hosted.trex      Vercel-domain manifest
-mark-layers.production.trex  custom-domain manifest
+map-layers.trex             localhost manifest (dev)
+map-layers.hosted.trex      Vercel-domain manifest
+map-layers.production.trex  custom-domain manifest
 server.js / server-tableau.js  HTTP dev / HTTPS Tableau servers (port 3004)
 ```

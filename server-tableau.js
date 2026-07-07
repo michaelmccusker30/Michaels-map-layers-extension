@@ -17,5 +17,5 @@ const sslOptions = {
 
 https.createServer(sslOptions, app).listen(3004, () => {
   console.log('Mark Layers (HTTPS) → https://localhost:3004');
-  console.log('Load mark-layers.trex in Tableau to connect.');
+  console.log('Load map-layers.trex in Tableau to connect.');
 });
